@@ -22,7 +22,8 @@ Acest fișier descrie **cum se lucrează** în codul OptiVio. Citiți-l împreun
 - Toate cele 7 etape din planul inițial sunt implementate.
 - **Etapa 8 — Onboarding & percepție** (schema 1.5.0): namespace `OptiVio\Onboarding` în `app/onboarding/` (`Page_Discovery`, `Page_Extractor`, `Drafts`, `Perception`, `Perception_Gaps`); `Onboarding_Controller` (`/onboarding`, `/onboarding/{id}/pages|fetch|analyze|confirm|commercial|plugin|status|google|advance/{step}|summary|finish|delete`, `/businesses/{id}/perception/external`), `Perception_Controller` (`/businesses/{id}/perception`, `/businesses/{id}/perception/internal/{site_id}`), tab „Percepție”, job `onboarding.fetch`, profil AI `perception`; ștergere definitivă `Services\Business_Deleter` (`/businesses/{id}/delete`).
 - **Etapa 9 — Operare fără efort** (schema 1.6.0): `Core\Migrator` (upgrade-uri automate la primul request), `Services\Web_Cron` + `/cron/spawn` și `/cron/tick` (cron fără cPanel; `/cron/run` și `cron_token` au fost eliminate), `Services\Connection_Tester` + `POST /settings/test/{provider}` și `ov_test_button()`, backup `Services\Backup_Service` + `Backup_Drive` + `Core\Zip_Stream`, `Backup_Controller` (`/backup…`), job `backup.run`, tabel `backups`.
-- `schema.sql` = versiunea 1.6.0.
+- **Etapa 10 — Integrare TerenPRO (`php_app`)** (schema 1.7.0): tip de site `php_app` cu cheie HMAC (`Sites_Controller`, `Sites_Repository`), heartbeat extins (`app_name`, `app_version`, `php_version`, `db_version`, `sync_state`, `config.accepts`, `config.backfill_max_days`), `POST /api/connector/v1/backfill` (30 req/min, max 730 zile, doar `php_app`), stocare `gbraid`/`wbraid`/`visitor_id` în `phone_clicks` și `gbraid`/`wbraid`/`utm_content` în `form_entries`, `Services\App_Event_Ingestor` (`lead_upsert`, `job_upsert`, `contract_upsert`, tabele `app_leads`, `app_jobs`, `app_contracts`, `app_event_receipts`), `Services\App_Lead_Matcher` (corelare deterministă + oglindă în `calls` prin `calls.app_lead_id`), `Services\App_Analytics` + `Funnel_Controller` (`/funnel`), ghid `terenpro` în `Integration_Guides` și simulator `--scenario=terenpro`.
+- `schema.sql` = versiunea 1.7.0.
 - **Ajutor & ghiduri** (fără modificări de schemă): `Help_Controller` (`/help`, `app/views/help/index.php`), catalogul ghidurilor de integrare `Services\Integration_Guides` (cheie → titlu, iconiță, rezumat, linkuri, pași, note; `{redirect_uri}` se înlocuiește automat). În view-uri: `ov_guide_button( 'cheie', 'Etichetă' )` afișează butonul, iar layout-ul tipărește o singură dată modalele folosite (`partials/guide-modals`, corpul în `partials/guide-body`). Integrare nouă ⇒ adăugați ghidul în `Integration_Guides::all()`; pas nou în flux ⇒ actualizați `/help`.
 
 ## 2. Hartă cod
@@ -49,8 +50,8 @@ Acest fișier descrie **cum se lucrează** în codul OptiVio. Citiți-l împreun
 | Repository-uri | `app/repositories/` | SQL pentru entități (Users, Businesses, Business_Children, Sites, Settings, Credentials, Ai_Profiles, Audit, Notifications) |
 | Servicii | `app/services/` | Logică deterministă (Dashboard_Metrics, Readiness_Score, Usp_Builder, Ai_Config, Repuvio_Connector, Layout_Context, Cron_Runner) |
 | Semnătură conector | `app/security/class-connector-signature.php` | `sign()`, `headers()` (OptiVio → plugin), `verify()` (plugin → OptiVio, cu anti-replay) |
-| API conector | `app/controllers/class-connector-api-controller.php` | `POST /api/connector/v1/heartbeat`, `POST /api/connector/v1/events` (stateless) |
-| Ingest & analiză | `app/services/class-event-ingestor.php`, `class-attribution.php`, `class-spam-scorer.php`, `class-call-matcher.php`, `class-calls-analytics.php`, `class-call-csv-importer.php` | Totul determinist (zero AI) |
+| API conector | `app/controllers/class-connector-api-controller.php` | `POST /api/connector/v1/heartbeat`, `/events`, `/backfill`, `/content` (stateless, HMAC) |
+| Ingest & analiză | `app/services/class-event-ingestor.php`, `class-app-event-ingestor.php`, `class-app-lead-matcher.php`, `class-app-analytics.php`, `class-attribution.php`, `class-spam-scorer.php`, `class-call-matcher.php`, `class-calls-analytics.php`, `class-call-csv-importer.php` | Totul determinist (zero AI); WP + TerenPRO (`php_app`) |
 | AI (on-demand) | `app/ai/` | `Ai_Client::assert_on_demand()`, `preflight()` (cheie, buget, cost estimat), `complete_json()` (jurnal `ai_requests`); `Snapshot_Builder::build()` (agregate fără PII); `Prompts`; `Ai_Mock` (dev); `Ai_Pricing` (prețuri OpenRouter, cache 24 h) |
 | Action Cards | `app/actions/` | `Cards` (categorii, validare strictă payload, creare deduplicată prin `card_hash`), `Card_Generator` (carduri deterministe din insight-uri + audit, în `Engine_Runner`), `Analysis_Service` (analiză profundă, completare card), `Card_Applier` (aplicare prin `Remote_Operations`, manual, respingere → regulă, rollback) |
 | Controllere | `app/controllers/` | Extind `Controller` (`render()`, `redirect_with()`, `back_with_errors()`, `text()`, `textarea()`); paginile de sub `/businesses/{id}/…` extind `Business_Scoped_Controller` (`business( 'view' / 'manage' )`, `render_tab()`, `decimal()`, `checkbox()`) |
@@ -109,7 +110,8 @@ Pentru listări: transmiteți `Gate::accessible_business_ids()` (null = toate) s
 - Config: `settings` (JSON / criptat), `api_credentials` (AES-256-GCM).
 - Afaceri: `businesses` (+ RepuVio rezervat), `business_contacts`, `business_offerings`, `business_rules` (reguli din respingeri), `business_ai_profiles`.
 - Site-uri: `sites` (secret HMAC conector criptat), `site_integrations` (gsc, ga4, psi, gtm, ads, adsense, gbp), `connector_nonces`.
-- Evenimente: `phone_clicks`, `form_entries` (PII criptat, spam scoring), `calls` + `call_import_batches`.
+- Evenimente: `phone_clicks` (+ `gbraid`, `wbraid`, `visitor_id`), `form_entries` (PII criptat, spam scoring, + `gbraid`, `wbraid`, `utm_content`), `calls` (+ `app_lead_id` oglindă) + `call_import_batches`.
+- Aplicații PHP / TerenPRO: `app_leads`, `app_jobs`, `app_contracts`, `app_event_receipts` (curățat la 90 zile).
 - Conținut WP: `wp_content`, `wp_content_bodies`, `wp_seo_meta`, `internal_links`, `wp_images`, `seo_audit_issues`.
 - Google: `gsc_daily`, `ga4_daily`, `psi_audits`, `gtm_snapshots`, `ads_campaigns`, `ads_keywords`, `ads_hourly`, `ads_search_terms`, `adsense_daily`, `gbp_daily`.
 - Strategie: `keywords`, `keyword_insights`, `serp_queries`, `competitors`, `competitor_pages`.
@@ -125,15 +127,17 @@ Pentru listări: transmiteți `Gate::accessible_business_ids()` (null = toate) s
 - Cron-ul web funcționează și local (loopback la `app_url`); `php bin/cron.php` procesează coada manual. Onboarding-ul poate citi site-ul WordPress de test (`127.0.0.1:8091`) doar în `development` (`Safe_Fetcher` opțiunea `allow_local`).
 - Testarea migrărilor: o bază cu schema veche + `Migrator::ensure()` (vezi `database/upgrades`); markerul `storage/cache/schema-<versiune>.ok` se șterge pentru a forța verificarea.
 
-## 6b. Contract API conector (v1)
+## 6b. Contract API conector (v1) — WordPress & TerenPRO (`php_app`)
 - Autentificare: headere `X-OptiVio-Key`, `X-OptiVio-Timestamp` (unix), `X-OptiVio-Nonce` (32 hex), `X-OptiVio-Signature` = HMAC-SHA256(secret, `METHOD\nPATH\nTIMESTAMP\nNONCE\nsha256(body)`). `PATH` = calea relativă la `app_url` (ex. `/api/connector/v1/events`).
-- `heartbeat` body: `{plugin_version, wp_version, has_yoast, has_gravity_forms}` → răspuns `{ok, server_time, config:{spam:{min_fill_seconds, blocked_words}, max_events_per_request}}`.
-- `events` body: `{events:[...]}` (max 100). Tipuri:
-  - `phone_click`: `uuid` (v4), `occurred_at` (ISO 8601/unix, max 30 zile în trecut), `phone`, `page_url`, `user_agent`, `device`, `ip`, `attribution{gclid,gbraid,wbraid,utm_source,utm_medium,utm_campaign,utm_term,utm_content,referrer,landing_page}`.
-  - `form_entry`: `entry_id`, `form_id`, `form_title`, `occurred_at`, `fields{eticheta: valoare}` (max 50), `page_url`, `user_agent`, `device`, `ip`, `attribution{...}`, `flags{honeypot, fill_seconds, blocked_patterns}`.
-  - Răspuns: `{ok, stored, duplicates, invalid, results:[{index, status, error?, spam_status?}]}`. Retrimiterea aceluiași eveniment este idempotentă (`duplicate`).
-- Coduri: 401 semnătură invalidă/replay/cheie revocată · 409 site în pauză/arhivat · 413 corp/evenimente prea multe · 422 fără evenimente · 429 rate limit.
-- Testare: `php bin/connector-simulate.php --site=ID [--clicks=N --forms=N --spam=N --replay]`.
+- `heartbeat` body: `{plugin_version, wp_version, has_yoast, has_gravity_forms}` (WP) sau extins cu `{app, app_version, php_version, db_version, tenant, timezone, currency, capabilities, outbox}` (`php_app`) → răspuns `{ok, server_time, config:{spam:{min_fill_seconds, blocked_words}, max_events_per_request, accepts, backfill_max_days}}`.
+- `events` body: `{events:[...]}` (max 100, 240 req/min/cheie).
+  - Tipuri WP: `phone_click` (`uuid`, `occurred_at`, `phone`, `page_url`, `user_agent`, `device`, `ip`, `attribution{gclid,gbraid,wbraid,utm_*,referrer,landing_page,ovc_vid}`) și `form_entry` (`entry_id`, `form_id`, `form_title`, `occurred_at`, `fields`, `attribution`, `flags`).
+  - Tipuri TerenPRO (acceptate doar pentru `cms = php_app`): `lead_upsert`, `job_upsert`, `contract_upsert`, cu `{type, schema:1, uuid, key, version, idempotency_key, occurred_at, deleted?, lead|job|contract}`. Cheie: `^terenpro:[a-z0-9-]+:(request|job|contract):[0-9]+$`. Idempotență pe `(site_id, uuid)` (`app_event_receipts`) și upsert strict pe `version > versiunea_stocată` (`stored` / `updated` / `duplicate` / `stale` / `invalid`). Fără PII; contacte doar ca HMAC derivat din secretul site-ului: `hash_key = HMAC-SHA256(secret, "terenpro:contact:v1")` (raw 32B), `phone_hmac = hex(HMAC-SHA256(hash_key, ultimele_9_cifre))`, `email_hmac = hex(HMAC-SHA256(hash_key, lower(trim(email))))`.
+  - Răspuns: `{ok, stored, updated, duplicates, stale, invalid, results:[{index, status, error?, spam_status?}]}`.
+- `POST /api/connector/v1/backfill`: doar pentru `php_app`, aceleași evenimente și semnătură, limită 30 req/min/cheie, `occurred_at` până la 730 zile în urmă.
+- Corelare `App_Lead_Matcher`: 1) atribuire directă (`attribution`, 100) → 2) `ovc_vid` (`visitor_id`, 100) → 3) HMAC contact cu `form_entries` `[−7z, +1h]` (`contact_hash`, 95) → 4) fereastră click `tel:` `[−30m, +10m]` (`phone_click_window`, 90/70/50) → 5) `none`. Solicitările telefonice cu `outcome ≠ null` se oglindesc automat în `calls` (`app_lead_id`, `source = tracking`, `revenue_amount` = Σ lucrări `collected`/`settled`).
+- Coduri: 401 semnătură invalidă/replay/cheie revocată · 403 `php_app_only` (pe `/backfill`) · 409 site în pauză/arhivat · 413 corp/evenimente prea multe · 422 fără evenimente · 429 rate limit (cu header `Retry-After`).
+- Testare: `php bin/connector-simulate.php --site=ID [--scenario=wp|terenpro] [--clicks=N --forms=N --spam=N --replay]`.
 
 ## 6a. Contract API remote (OptiVio → WordPress)
 - URL: raportat de plugin la heartbeat (`remote_url` = `rest_url( 'optivio/v1/remote' )`, ex. `https://site.ro/wp-json/optivio/v1/remote` sau `/index.php?rest_route=/optivio/v1/remote`), salvat în `sites.connector_remote_url` doar dacă trece `url_allowed()`.

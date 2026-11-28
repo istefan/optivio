@@ -37,6 +37,7 @@ $ov_menu = array(
 			array( '/keywords', 'bi-key', 'Cuvinte cheie', 'prefix' ),
 			array( '/ads', 'bi-badge-ad', 'Google Ads', 'prefix' ),
 			array( '/calls', 'bi-telephone-x', 'Apeluri & venituri', 'prefix' ),
+			array( '/funnel', 'bi-funnel', 'Pâlnie & profitabilitate', 'prefix' ),
 			array( '/competitors', 'bi-binoculars', 'Concurență', 'prefix' ),
 			array( '/analyses', 'bi-stars', 'Analize AI', 'prefix' ),
 			array( '/actions', 'bi-card-checklist', 'Action Cards', 'prefix' ),

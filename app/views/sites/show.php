@@ -41,7 +41,12 @@ $ov_status = ov_value( $ov_old, $ov_s, 'status', 'active' );
 	<div class="ov-alert ov-alert-warning">
 		<i class="bi bi-key" aria-hidden="true"></i>
 		<div class="w-100">
-			<strong>Secretul conectorului — afișat o singură dată.</strong> Este stocat criptat și va fi inclus automat în pluginul descărcabil (Etapa 4). Nu îl trimiteți pe canale nesecurizate.
+			<strong>Secretul conectorului — afișat o singură dată.</strong>
+			<?php if ( 'php_app' === $ov_s['cms'] ) : ?>
+				Copiați Key ID și secretul în TerenPRO → Setări → Integrări → Optivio. Este stocat criptat și nu mai poate fi afișat ulterior.
+			<?php else : ?>
+				Este stocat criptat și va fi inclus automat în pluginul descărcabil. Nu îl trimiteți pe canale nesecurizate.
+			<?php endif; ?>
 			<code class="ov-code mt-2"><?php echo esc_html( $view['secret_once'] ); ?></code>
 		</div>
 	</div>
@@ -52,13 +57,50 @@ $ov_status = ov_value( $ov_old, $ov_s, 'status', 'active' );
 		<div class="ov-card">
 			<div class="ov-card-header">
 				<div>
-					<h2 class="ov-card-title">OptiVio Connector</h2>
+					<h2 class="ov-card-title"><?php echo esc_html( 'php_app' === $ov_s['cms'] ? 'Conector aplicație (TerenPRO)' : 'OptiVio Connector' ); ?></h2>
 					<p class="ov-card-subtitle">Autentificare HMAC-SHA256 + timestamp ±300s + nonce (anti-replay)</p>
 				</div>
 				<span class="ov-badge <?php echo esc_attr( $ov_c[0] ); ?>"><?php echo esc_html( $ov_c[1] ); ?></span>
 			</div>
-			<?php if ( 'wordpress' !== $ov_s['cms'] ) : ?>
-				<p class="ov-cell-sub mb-0">Site-ul nu este WordPress: conectorul nu se aplică. Integrările Google funcționează independent.</p>
+			<?php if ( ! in_array( $ov_s['cms'], array( 'wordpress', 'php_app' ), true ) ) : ?>
+				<p class="ov-cell-sub mb-0">Site-ul nu este WordPress sau aplicație PHP: conectorul nu se aplică. Integrările Google funcționează independent.</p>
+			<?php elseif ( 'php_app' === $ov_s['cms'] ) : ?>
+				<?php
+				$ov_sync   = is_string( $ov_s['sync_state'] ?? null ) ? json_decode( (string) $ov_s['sync_state'], true ) : null;
+				$ov_outbox = is_array( $ov_sync['outbox'] ?? null ) ? $ov_sync['outbox'] : null;
+				$ov_stats  = is_array( $view['app_stats'] ?? null ) ? $view['app_stats'] : array();
+				?>
+				<p class="ov-cell-sub mb-2">Copiați Key ID și secretul în <strong>TerenPRO → Setări → Integrări → Optivio</strong>. <?php ov_guide_button( 'terenpro', 'Cum configurez?' ); ?></p>
+				<dl class="ov-dl mb-3">
+					<dt>Key ID</dt><dd><span class="ov-secret"><?php echo esc_html( $ov_s['connector_key_id'] ?? '—' ); ?></span></dd>
+					<dt>Secret</dt><dd><?php echo esc_html( null !== $ov_s['connector_key_id'] ? '•••••••• (criptat AES-256-GCM)' : '—' ); ?></dd>
+					<dt>URL de bază</dt><dd class="ov-cell-sub"><?php echo esc_html( rtrim( (string) preg_replace( '#/api/connector/v1$#', '', (string) $view['api_base'] ), '/' ) ); ?></dd>
+					<dt>Endpoint API</dt><dd class="ov-cell-sub"><?php echo esc_html( $view['api_base'] ); ?></dd>
+					<dt>Ultimul semnal</dt><dd><?php echo esc_html( ov_datetime( $ov_s['connector_last_seen_at'] ) ); ?></dd>
+					<dt>Aplicație</dt><dd><?php echo esc_html( ( $ov_s['app_name'] ?? '—' ) . ( null !== $ov_s['app_version'] ? ' ' . $ov_s['app_version'] : '' ) ); ?></dd>
+					<dt>PHP / DB</dt><dd><?php echo esc_html( ( $ov_s['php_version'] ?? $ov_s['wp_version'] ?? '—' ) . ' / ' . ( null !== $ov_s['db_version'] ? 'v' . (int) $ov_s['db_version'] : '—' ) ); ?></dd>
+					<?php if ( is_array( $ov_outbox ) ) : ?>
+						<dt>Coadă client</dt><dd><?php echo esc_html( sprintf( '%d în așteptare · %d eșuate', (int) ( $ov_outbox['pending'] ?? 0 ), (int) ( $ov_outbox['failed'] ?? 0 ) ) ); ?></dd>
+					<?php endif; ?>
+					<dt>Date sincronizate</dt><dd><?php echo esc_html( sprintf( '%d solicitări · %d lucrări · %d contracte', (int) ( $ov_stats['leads'] ?? 0 ), (int) ( $ov_stats['jobs'] ?? 0 ), (int) ( $ov_stats['contracts'] ?? 0 ) ) ); ?></dd>
+				</dl>
+				<div class="d-flex gap-2 mb-2">
+					<a class="btn btn-light flex-grow-1" href="<?php echo esc_url( ov_url( '/funnel' ) ); ?>"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Pâlnie & profitabilitate</a>
+				</div>
+				<?php if ( $ov_manage ) : ?>
+					<div class="d-flex gap-2">
+						<form class="flex-grow-1" method="post" action="<?php echo esc_url( ov_url( '/sites/' . $ov_sid . '/rotate' ) ); ?>" data-confirm="Generați un secret nou? Va trebui actualizat în TerenPRO → Setări → Integrări → Optivio.">
+							<?php echo ov_csrf_field(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<button class="btn btn-dark w-100" type="submit"><?php echo esc_html( null !== $ov_s['connector_key_id'] ? 'Rotește secretul' : 'Generează cheia' ); ?></button>
+						</form>
+						<?php if ( null !== $ov_s['connector_key_id'] ) : ?>
+							<form method="post" action="<?php echo esc_url( ov_url( '/sites/' . $ov_sid . '/revoke' ) ); ?>" data-confirm="Revocați accesul aplicației? TerenPRO nu va mai putea trimite date.">
+								<?php echo ov_csrf_field(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+								<button class="btn btn-outline-danger" type="submit">Revocă</button>
+							</form>
+						<?php endif; ?>
+					</div>
+				<?php endif; ?>
 			<?php else : ?>
 				<dl class="ov-dl mb-3">
 					<dt>Key ID</dt><dd><span class="ov-secret"><?php echo esc_html( $ov_s['connector_key_id'] ?? '—' ); ?></span></dd>
@@ -120,6 +162,7 @@ $ov_status = ov_value( $ov_old, $ov_s, 'status', 'active' );
 						<label class="form-label" for="cms">Platformă</label>
 						<select class="form-select" id="cms" name="cms">
 							<option value="wordpress"<?php echo 'wordpress' === $ov_s['cms'] ? ' selected' : ''; ?>>WordPress</option>
+							<option value="php_app"<?php echo 'php_app' === $ov_s['cms'] ? ' selected' : ''; ?>>Aplicație PHP / TerenPRO</option>
 							<option value="other"<?php echo 'other' === $ov_s['cms'] ? ' selected' : ''; ?>>Altă platformă</option>
 						</select>
 					</div>

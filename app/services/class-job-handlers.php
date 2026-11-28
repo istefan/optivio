@@ -133,9 +133,14 @@ final class Job_Handlers {
 	 * @return null
 	 */
 	public static function calls_match( array $job, Job_Queue $queue ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
-		$ids = Database::instance()->get_col( 'SELECT DISTINCT business_id FROM calls WHERE phone_click_id IS NULL AND call_time > UTC_TIMESTAMP() - INTERVAL 3 DAY' );
+		$db  = Database::instance();
+		$ids = $db->get_col( 'SELECT DISTINCT business_id FROM calls WHERE phone_click_id IS NULL AND call_time > UTC_TIMESTAMP() - INTERVAL 3 DAY' );
 		foreach ( $ids as $business_id ) {
 			Call_Matcher::match_unlinked( (int) $business_id );
+		}
+		$app_ids = $db->get_col( "SELECT DISTINCT business_id FROM app_leads WHERE deleted = 0 AND match_method = 'none' AND received_at > UTC_TIMESTAMP() - INTERVAL 7 DAY" );
+		foreach ( $app_ids as $business_id ) {
+			App_Lead_Matcher::match_unlinked( (int) $business_id );
 		}
 		return null;
 	}
@@ -153,6 +158,7 @@ final class Job_Handlers {
 
 		$db->query( 'DELETE FROM rate_limits WHERE window_start < UTC_TIMESTAMP() - INTERVAL 1 DAY AND (blocked_until IS NULL OR blocked_until < UTC_TIMESTAMP())' );
 		$db->query( 'DELETE FROM connector_nonces WHERE expires_at < UTC_TIMESTAMP()' );
+		$db->query( 'DELETE FROM app_event_receipts WHERE received_at < UTC_TIMESTAMP() - INTERVAL 90 DAY' );
 		$db->query( 'DELETE FROM login_attempts WHERE attempted_at < UTC_TIMESTAMP() - INTERVAL 90 DAY' );
 		$db->query( 'DELETE FROM password_resets WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 1 DAY' );
 		$db->query( "DELETE FROM jobs WHERE status IN ('done','cancelled') AND finished_at < UTC_TIMESTAMP() - INTERVAL 14 DAY" );

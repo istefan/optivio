@@ -1,9 +1,9 @@
 <?php
 /**
- * OptiVio — Ingests events sent by the OptiVio Connector plugin (phone clicks, form entries).
+ * OptiVio — Ingests events sent by WordPress plugins and PHP apps (TerenPRO).
  *
- * Deterministic only: attribution, device detection, spam scoring. Never calls AI (RULES R5).
- * Visitor IPs and contact details are never stored in clear (HMAC / AES-256-GCM).
+ * Deterministic only: attribution, device detection, spam scoring, snapshot upserts.
+ * Never calls AI (RULES R5). Visitor IPs and contact details are never stored in clear.
  *
  * @package   OptiVio
  * @author    Stefan Iftimie, founder Ahoi Digital SRL <https://www.ahoi.ro/>
@@ -35,35 +35,74 @@ final class Event_Ingestor {
 	/**
 	 * Ingests a batch for an authenticated site.
 	 *
-	 * @param array $site   Site row (id, business_id, ...).
-	 * @param array $events Decoded events.
-	 * @return array{stored:int,duplicates:int,invalid:int,results:array<int,array>}
+	 * @param array $site     Site row (id, business_id, cms, ...).
+	 * @param array $events   Decoded events.
+	 * @param bool  $backfill True when called from /api/connector/v1/backfill.
+	 * @return array{stored:int,updated:int,duplicates:int,stale:int,invalid:int,results:array<int,array>}
 	 */
-	public static function ingest( array $site, array $events ): array {
+	public static function ingest( array $site, array $events, bool $backfill = false ): array {
 		$summary = array(
 			'stored'     => 0,
+			'updated'    => 0,
 			'duplicates' => 0,
+			'stale'      => 0,
 			'invalid'    => 0,
 			'results'    => array(),
 		);
 		$host    = self::site_host( (int) $site['id'] );
+		$is_app  = 'php_app' === (string) ( $site['cms'] ?? '' );
+
+		$touched_leads = array();
+		$touched_jobs  = false;
+		$touched_ctrs  = false;
 
 		foreach ( array_slice( array_values( $events ), 0, self::MAX_EVENTS ) as $index => $event ) {
 			if ( ! is_array( $event ) ) {
 				$result = array( 'status' => 'invalid', 'error' => 'not_an_object' );
 			} else {
-				$type   = (string) ( $event['type'] ?? '' );
-				$result = match ( $type ) {
-					'phone_click' => self::phone_click( $site, $event, $host ),
-					'form_entry'  => self::form_entry( $site, $event, $host ),
-					default       => array( 'status' => 'invalid', 'error' => 'unknown_type' ),
-				};
+				$type = (string) ( $event['type'] ?? '' );
+				if ( in_array( $type, array( 'lead_upsert', 'job_upsert', 'contract_upsert' ), true ) ) {
+					if ( ! $is_app ) {
+						$result = array( 'status' => 'invalid', 'error' => 'unknown_type' );
+					} else {
+						$result = App_Event_Ingestor::ingest_event( $site, $type, $event, $backfill );
+						if ( in_array( $result['status'], array( 'stored', 'updated' ), true ) ) {
+							if ( 'lead_upsert' === $type && ! empty( $result['_lead_id'] ) ) {
+								$touched_leads[] = (int) $result['_lead_id'];
+							} elseif ( 'job_upsert' === $type ) {
+								$touched_jobs = true;
+							} elseif ( 'contract_upsert' === $type ) {
+								$touched_ctrs = true;
+							}
+						}
+						unset( $result['_lead_id'] );
+					}
+				} elseif ( $backfill ) {
+					$result = array( 'status' => 'invalid', 'error' => 'unknown_type' );
+				} else {
+					$result = match ( $type ) {
+						'phone_click' => self::phone_click( $site, $event, $host ),
+						'form_entry'  => self::form_entry( $site, $event, $host ),
+						default       => array( 'status' => 'invalid', 'error' => 'unknown_type' ),
+					};
+				}
 			}
 
-			$key = 'stored' === $result['status'] ? 'stored' : ( 'duplicate' === $result['status'] ? 'duplicates' : 'invalid' );
+			$key = match ( $result['status'] ) {
+				'stored'    => 'stored',
+				'updated'   => 'updated',
+				'duplicate' => 'duplicates',
+				'stale'     => 'stale',
+				default     => 'invalid',
+			};
 			++$summary[ $key ];
 			$summary['results'][] = array_merge( array( 'index' => $index ), $result );
 		}
+
+		if ( $is_app && ( ! empty( $touched_leads ) || $touched_jobs || $touched_ctrs ) ) {
+			App_Event_Ingestor::after_batch( $site, array_values( array_unique( $touched_leads ) ), $touched_jobs, $touched_ctrs );
+		}
+
 		return $summary;
 	}
 
@@ -91,8 +130,8 @@ final class Event_Ingestor {
 
 		$common = self::common( $e, $host );
 		$stmt   = Database::instance()->query(
-			'INSERT IGNORE INTO phone_clicks (site_id, event_uuid, phone_number, page_url, referrer, landing_page, gclid, utm_source, utm_medium, utm_campaign, utm_term, utm_content, channel, device_type, ip_hash, occurred_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+			'INSERT IGNORE INTO phone_clicks (site_id, event_uuid, phone_number, page_url, referrer, landing_page, gclid, gbraid, wbraid, utm_source, utm_medium, utm_campaign, utm_term, utm_content, channel, device_type, ip_hash, visitor_id, occurred_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 			array(
 				(int) $site['id'],
 				$uuid,
@@ -101,6 +140,8 @@ final class Event_Ingestor {
 				$common['referrer'],
 				$common['landing_page'],
 				$common['gclid'],
+				$common['gbraid'],
+				$common['wbraid'],
 				$common['utm_source'],
 				$common['utm_medium'],
 				$common['utm_campaign'],
@@ -109,6 +150,7 @@ final class Event_Ingestor {
 				$common['channel'],
 				$common['device_type'],
 				$common['ip_hash'],
+				$common['visitor_id'],
 				$time,
 			)
 		);
@@ -155,8 +197,8 @@ final class Event_Ingestor {
 
 		$stmt = Database::instance()->query(
 			'INSERT IGNORE INTO form_entries (site_id, external_entry_id, form_id, form_title, fields_cipher, contact_hash, page_url, landing_page, referrer,
-				gclid, utm_source, utm_medium, utm_campaign, utm_term, channel, device_type, ip_hash, user_agent_hash, plugin_spam_flags, spam_score, spam_status, spam_reasons, occurred_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+				gclid, gbraid, wbraid, utm_source, utm_medium, utm_campaign, utm_term, utm_content, channel, device_type, ip_hash, user_agent_hash, plugin_spam_flags, spam_score, spam_status, spam_reasons, occurred_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
 			array(
 				$site_id,
 				$entry_id,
@@ -168,10 +210,13 @@ final class Event_Ingestor {
 				$common['landing_page'],
 				$common['referrer'],
 				$common['gclid'],
+				$common['gbraid'],
+				$common['wbraid'],
 				$common['utm_source'],
 				$common['utm_medium'],
 				$common['utm_campaign'],
 				$common['utm_term'],
+				$common['utm_content'],
 				$common['channel'],
 				$common['device_type'],
 				$common['ip_hash'],
@@ -235,6 +280,9 @@ final class Event_Ingestor {
 		$ua   = mb_substr( sanitize_text_field( (string) ( $e['user_agent'] ?? '' ) ), 0, 400 );
 		$ip   = (string) ( $e['ip'] ?? '' );
 
+		$vid_raw = strtolower( trim( (string) ( $a['ovc_vid'] ?? ( $e['visitor_id'] ?? '' ) ) ) );
+		$vid     = preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $vid_raw ) ? $vid_raw : null;
+
 		$attr = array(
 			'gclid'        => $text( $a['gclid'] ?? '', 255 ),
 			'gbraid'       => $text( $a['gbraid'] ?? '', 255 ),
@@ -255,6 +303,7 @@ final class Event_Ingestor {
 				'channel'     => Attribution::channel( $attr, $host ),
 				'device_type' => Attribution::device( (string) ( $e['device'] ?? '' ), $ua ),
 				'ip_hash'     => false !== filter_var( $ip, FILTER_VALIDATE_IP ) ? Crypto::keyed_hash( $ip, 'visitor_ip' ) : null,
+				'visitor_id'  => $vid,
 				'user_agent'  => $ua,
 			)
 		);

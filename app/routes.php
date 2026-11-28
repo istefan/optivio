@@ -24,6 +24,7 @@ use OptiVio\Controllers\Business_Children_Controller;
 use OptiVio\Controllers\Business_Usp_Controller;
 use OptiVio\Controllers\Calls_Controller;
 use OptiVio\Controllers\Form_Entries_Controller;
+use OptiVio\Controllers\Funnel_Controller;
 use OptiVio\Controllers\Google_Controller;
 use OptiVio\Controllers\Help_Controller;
 use OptiVio\Controllers\Onboarding_Controller;
@@ -78,6 +79,7 @@ return static function ( Router $r ): void {
 	);
 	$r->add( 'POST', '/api/connector/v1/heartbeat', array( Connector_Api_Controller::class, 'heartbeat' ), $machine );
 	$r->add( 'POST', '/api/connector/v1/events', array( Connector_Api_Controller::class, 'events' ), $machine );
+	$r->add( 'POST', '/api/connector/v1/backfill', array( Connector_Api_Controller::class, 'backfill' ), $machine );
 	$r->add( 'POST', '/api/connector/v1/content', array( Connector_Api_Controller::class, 'content' ), $machine );
 
 	// Dashboard & context.
@@ -93,6 +95,7 @@ return static function ( Router $r ): void {
 	$r->add( 'GET', '/forms/{id}', array( Form_Entries_Controller::class, 'show' ) );
 	$r->add( 'POST', '/forms/{id}/spam', array( Form_Entries_Controller::class, 'override' ) );
 	$r->add( 'GET', '/calls', array( Calls_Controller::class, 'index' ) );
+	$r->add( 'GET', '/funnel', array( Funnel_Controller::class, 'index' ) );
 	$r->add( 'POST', '/calls', array( Calls_Controller::class, 'store' ) );
 	$r->add( 'GET', '/calls/import', array( Calls_Controller::class, 'import_form' ) );
 	$r->add( 'POST', '/calls/import', array( Calls_Controller::class, 'import' ) );

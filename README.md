@@ -131,6 +131,7 @@ Apache/LiteSpeed → public/index.php → app/bootstrap.php
 | **7. AI on-demand & Action Cards** | Client OpenRouter (3 profiluri), analiză profundă multi-sursă, Action Cards (aprobare/editare/respingere → regulă permanentă), prompturi imagini + upload, aplicare prin plugin, 1-click rollback | ✅ Implementat |
 | **8. Onboarding & percepție** | Wizard în 7 pași (Super Admin): descoperire pagini (robots, sitemap, meniu) și citire în fundal (max. 50/site, 100/analiză), percepția AI din exterior (profil `perception`, Gemini Flash recomandat) salvată imuabil ca amprentă inițială, confirmare câmp cu câmp, diferențe percepție vs realitate + scor de claritate + Action Cards deterministe, plugin și Google în wizard, tab „Percepție” (re-analiză din exterior, percepție din interior per site după plugin), ștergere definitivă a afacerilor | ✅ Implementat |
 | **9. Operare fără efort** | Cron web automat fără cPanel, migrări automate ale bazei de date la deploy, „Testează conexiunea” pentru fiecare cheie/API, backup Google Drive (bază de date + fișiere, programat, ultimele 1–30 de copii, copie locală opțională, descărcare SQL) | ✅ Implementat |
+| **10. Integrare TerenPRO (`php_app`)** | Site-uri de tip `php_app` cu cheie HMAC-SHA256, heartbeat extins (versiune aplicație / PHP / DB, stare coadă), ingestie snapshot upsert (`lead_upsert`, `job_upsert`, `contract_upsert`) cu idempotență și versiuni, backfill istoric (`POST /api/connector/v1/backfill`, până la 730 de zile), stocare `gbraid`/`wbraid`/`visitor_id`, corelare deterministă (atribuire directă, `ovc_vid`, HMAC contact pe formulare WP, fereastră click `tel:`), oglindă automată în `calls`, pagină **Pâlnie & profitabilitate** (`/funnel`), ghid de integrare și simulator `--scenario=terenpro` | ✅ Implementat |
 
 ## 5b. Pluginul OptiVio Connector
 1. OptiVio → Afacere → Site-uri → site WordPress → **Descarcă pluginul (.zip)** (conține `connection.php` cu URL-ul OptiVio, Key ID și secretul site-ului).
@@ -169,6 +170,13 @@ Apache/LiteSpeed → public/index.php → app/bootstrap.php
 ## 5g. Backup Google Drive, teste de conexiune
 - **Administrare → Backup Google Drive** (`/backup`): conectare Drive cu scope `drive.file` prin clientul OAuth existent și același redirect URI; bază de date (`.sql.gz`, export PHP pur) și fișiere (`.zip`, „Recomandat” = uploads + config sau „Complet”), periodicitate (zilnic, de 2 ori/săptămână, săptămânal, lunar) la ora aleasă, păstrare ultimele 1/2/3/5/10/15/21/30 per tip, copie locală opțională în `storage/backups`, descărcare SQL în browser, jurnal în tabelul `backups`. Rulează ca job `backup.run` prin cron-ul web.
 - **Setări → Integrări → Testează conexiunea** (`Services\Connection_Tester`): OpenRouter (starea cheii, fără apel de model), Serper (1 credit), PageSpeed, client Google OAuth + conturile conectate, developer token Ads, Google Drive.
+
+## 5h. Integrare TerenPRO (`php_app`)
+1. **Afacere → Site-uri → Adaugă site**: introduceți URL-ul instanței TerenPRO și alegeți platforma **Aplicație PHP / TerenPRO (conector HMAC)**. Se emit automat `Key ID` (`ovk_…`) și secretul unic (afișat o singură dată).
+2. **TerenPRO (sysadmin) → Setări → Integrări → Optivio**: completați URL-ul de bază OptiVio (fără `/api`), `Key ID` și secretul, apoi apăsați **Testează conexiunea** (heartbeat semnat HMAC-SHA256).
+3. TerenPRO trimite instantanee semnate (`lead_upsert`, `job_upsert`, `contract_upsert`) la `POST /api/connector/v1/events` (sau `POST /api/connector/v1/backfill` pentru istoric de până la 730 de zile), fără PII — contactele se transmit doar ca `phone_hmac` / `email_hmac` cu cheie derivată din secretul site-ului.
+4. OptiVio corelează determinist solicitările cu click-urile `tel:` și formularele WordPress ale aceleiași afaceri, oglindește solicitările telefonice în **Apeluri & venituri** (`/calls`) și afișează pâlnia completă (solicitări, refuzuri, lucrări încasate, venit, marjă, ROAS/POAS, MRR) în **Pâlnie & profitabilitate** (`/funnel`).
+5. Testare locală (doar `development`): `php bin/connector-simulate.php --site=ID --scenario=terenpro --replay`.
 
 ## 6. Comenzi utile
 ```bash
