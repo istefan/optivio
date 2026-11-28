@@ -48,7 +48,7 @@ $ov_stat = array(
 					<tr>
 						<td>
 							<div class="d-flex align-items-center gap-2">
-								<span class="ov-avatar ov-avatar-sm ov-avatar-icon"><i class="bi <?php echo 'wordpress' === $ov_row['cms'] ? 'bi-wordpress' : 'bi-globe2'; ?>" aria-hidden="true"></i></span>
+								<span class="ov-avatar ov-avatar-sm ov-avatar-icon"><i class="bi <?php echo 'wordpress' === $ov_row['cms'] ? 'bi-wordpress' : ( 'php_app' === $ov_row['cms'] ? 'bi-hdd-network' : 'bi-globe2' ); ?>" aria-hidden="true"></i></span>
 								<div class="min-w-0">
 									<a class="ov-cell-main" href="<?php echo esc_url( ov_url( '/sites/' . (int) $ov_row['id'] ) ); ?>"><?php echo esc_html( $ov_row['name'] ); ?></a>
 									<div class="ov-cell-sub ov-truncate"><?php echo esc_html( $ov_row['url'] ); ?></div>

@@ -87,11 +87,13 @@ final class Sites_Controller extends Business_Scoped_Controller {
 		}
 
 		$id = Sites_Repository::create( (int) $business['id'], $data, (int) $this->user()['id'] );
-		if ( 'wordpress' === $data['cms'] ) {
+		if ( in_array( $data['cms'], array( 'wordpress', 'php_app' ), true ) ) {
 			$this->issue_secret( $id );
 		}
-		Sites_Repository::save_integration( $id, 'psi', $data['url'], 'active' );
-		Audit_Log::record( 'site.create', 'site', $id, array( 'domain' => $data['domain'] ), (int) $business['id'] );
+		if ( 'php_app' !== $data['cms'] ) {
+			Sites_Repository::save_integration( $id, 'psi', $data['url'], 'active' );
+		}
+		Audit_Log::record( 'site.create', 'site', $id, array( 'domain' => $data['domain'], 'cms' => $data['cms'] ), (int) $business['id'] );
 		$this->redirect_with( '/sites/' . $id, 'success', 'Site-ul a fost adăugat.' );
 	}
 
@@ -111,6 +113,16 @@ final class Sites_Controller extends Business_Scoped_Controller {
 		unset( $revealed[ $site_id ] );
 		Session::set( '_reveal_secret', $revealed );
 
+		$app_stats = null;
+		if ( 'php_app' === (string) $site['cms'] ) {
+			$db        = Database::instance();
+			$app_stats = array(
+				'leads'     => (int) $db->get_var( 'SELECT COUNT(*) FROM app_leads WHERE site_id = ? AND deleted = 0', array( $site_id ) ),
+				'jobs'      => (int) $db->get_var( 'SELECT COUNT(*) FROM app_jobs WHERE site_id = ? AND deleted = 0', array( $site_id ) ),
+				'contracts' => (int) $db->get_var( 'SELECT COUNT(*) FROM app_contracts WHERE site_id = ? AND deleted = 0', array( $site_id ) ),
+			);
+		}
+
 		$this->render(
 			'sites/show',
 			array(
@@ -122,6 +134,7 @@ final class Sites_Controller extends Business_Scoped_Controller {
 				'providers'     => Sites_Repository::PROVIDERS,
 				'can_manage'    => Gate::can_access_business( $business_id, 'manage' ),
 				'secret_once'   => $secret,
+				'app_stats'     => $app_stats,
 				'errors'        => $this->pull_errors(),
 				'api_base'      => rtrim( (string) Config::get( 'app_url', '' ), '/' ) . '/api/connector/v1',
 				'google'        => Gate::is_super_admin( $this->user() ) ? \OptiVio\Google\Google_Client::accounts() : array(),
@@ -289,7 +302,7 @@ final class Sites_Controller extends Business_Scoped_Controller {
 		}
 
 		$v = new Validator();
-		$v->required( 'url', $url )->in( 'cms', $data['cms'], array( 'wordpress', 'other' ) );
+		$v->required( 'url', $url )->in( 'cms', $data['cms'], array( 'wordpress', 'other', 'php_app' ) );
 		$host_ok = (bool) preg_match( '/^[a-z0-9.\-]+\.[a-z]{2,}$/', $host ) || ( Config::is_dev() && false !== filter_var( $host, FILTER_VALIDATE_IP ) );
 		if ( '' !== $url && ( false === filter_var( $url, FILTER_VALIDATE_URL ) || ! $host_ok ) ) {
 			$v->add( 'url', 'URL invalid (ex. https://www.exemplu.ro).' );

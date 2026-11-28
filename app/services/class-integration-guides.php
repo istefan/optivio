@@ -233,6 +233,24 @@ final class Integration_Guides {
 					'Backup-ul rulează prin cron-ul automat al aplicației: nu trebuie configurat nimic în cPanel.',
 				),
 			),
+			'terenpro'     => array(
+				'title'   => 'TerenPRO (aplicație PHP)',
+				'icon'    => 'bi-hdd-network',
+				'summary' => 'Sincronizare push semnată HMAC-SHA256 din TerenPRO spre OptiVio: solicitări (acceptate / refuzate și motiv), lucrări (venit, cost, marjă) și contracte de mentenanță, fără date personale (PII).',
+				'links'   => array(),
+				'steps'   => array(
+					'În OptiVio → Afacere → Site-uri → „Adaugă site”: introduceți URL-ul aplicației TerenPRO a clientului, numele afișat (ex. „TerenPRO”) și alegeți platforma „Aplicație PHP / TerenPRO (conector HMAC)”.',
+					'La salvare se generează automat Key ID (ovk_…) și secretul unic al site-ului (afișat o singură dată).',
+					'În TerenPRO (ca sysadmin) → Setări → Integrări → Optivio: completați URL-ul de bază OptiVio (fără /api), Key ID și secretul.',
+					'Apăsați „Testează conexiunea” din TerenPRO: trimite un heartbeat semnat, iar în OptiVio starea site-ului devine „Conectat”.',
+					'Site-urile WordPress ale aceleiași afaceri rămân site-uri separate cu pluginul lor; OptiVio corelează automat solicitările TerenPRO cu click-urile tel: și formularele de pe site-urile afacerii.',
+				),
+				'notes'   => array(
+					'O cheie de conector se emite per tenant TerenPRO și nu se partajează între afaceri.',
+					'Nu se transmit nume, telefoane, emailuri sau adrese în clar — doar hash-uri HMAC derivate din secretul site-ului.',
+					'Importul istoric (până la 730 de zile) folosește endpoint-ul POST /api/connector/v1/backfill cu aceeași semnătură HMAC.',
+				),
+			),
 		);
 	}
 

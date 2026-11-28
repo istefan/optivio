@@ -21,6 +21,7 @@ $ov_toc = array(
 	'business'     => array( 'bi-magic', 'Afacere nouă: wizard-ul pas cu pas' ),
 	'perception'   => array( 'bi-robot', 'Cum vă vede un bot: percepție vs realitate' ),
 	'plugin'       => array( 'bi-plug', 'Instalarea pluginului WordPress' ),
+	'terenpro'     => array( 'bi-hdd-network', 'Conectarea TerenPRO (aplicație PHP)' ),
 	'google'       => array( 'bi-google', 'Conectarea integrărilor Google' ),
 	'access'       => array( 'bi-people', 'Acces pentru operatori' ),
 	'daily'        => array( 'bi-calendar-check', 'Lucrul zilnic și săptămânal' ),
@@ -147,6 +148,21 @@ $ov_steps = static function ( array $steps ): void {
 			<p class="ov-cell-sub mb-0">Cerințe: WordPress 6.2+, PHP 8.0+. Gravity Forms și Yoast SEO sunt opționale. Pluginul folosește WP-Cron-ul standard al WordPress: nu trebuie configurat nimic în hosting.</p>
 		</section>
 
+		<section class="ov-card ov-help-section" id="terenpro">
+			<h2><i class="bi bi-hdd-network me-2" aria-hidden="true"></i>Conectarea TerenPRO (aplicație PHP)</h2>
+			<p>Pentru firmele care folosesc TerenPRO, OptiVio poate primi direct (push, semnat HMAC-SHA256) solicitările cu rezultatul lor, lucrările cu venit/cost/marjă și contractele de mentenanță, fără date personale (PII). Datele se corelează automat cu click-urile <code>tel:</code> și formularele de pe site-urile WordPress ale aceleiași afaceri.</p>
+			<?php
+			$ov_steps(
+				array(
+					'Deschideți **Afacere → Site-uri → Adaugă site**, introduceți URL-ul instanței TerenPRO și alegeți platforma **Aplicație PHP / TerenPRO (conector HMAC)**.',
+					'Copiați **Key ID** (`ovk_…`) și **secretul** (afișat o singură dată) în **TerenPRO → Setări → Integrări → Optivio**, împreună cu URL-ul de bază al OptiVio (fără `/api`).',
+					'Apăsați **Testează conexiunea** în TerenPRO. În OptiVio starea site-ului devine „Conectat”, iar solicitările telefonice apar automat și în **Apeluri & venituri**, respectiv în **Pâlnie & profitabilitate**.',
+				)
+			);
+			?>
+			<p class="ov-cell-sub mb-0">Importul istoric (până la 730 de zile) folosește endpoint-ul <code>/api/connector/v1/backfill</code> cu aceeași cheie. Dacă rotiți secretul, actualizați-l în TerenPRO și rulați o reconciliere completă.</p>
+		</section>
+
 		<section class="ov-card ov-help-section" id="google">
 			<h2><i class="bi bi-google me-2" aria-hidden="true"></i>Conectarea integrărilor Google pentru un site</h2>
 			<?php
@@ -236,7 +252,8 @@ $ov_steps = static function ( array $steps ): void {
 				<?php endif; ?>
 				<dt>Analiză & strategie → Cuvinte cheie</dt><dd>Cercetare din Search Console, Ads, servicii × zonă și SERP, cu intenție și prioritate; insight-uri (canibalizare, aproape de top 3, CTR mic).</dd>
 				<dt>Analiză & strategie → Google Ads</dt><dd>Strategia recomandată pentru modelul de afacere, termeni plătiți fără rezultat, ore proaste, cuvinte cu apeluri refuzate.</dd>
-				<dt>Analiză & strategie → Apeluri & venituri</dt><dd>Registrul apelurilor, import CSV, analiză pe cuvinte cheie, ore și canale; recomandări de cuvinte negative și Ad Scheduling.</dd>
+				<dt>Analiză & strategie → Apeluri & venituri</dt><dd>Registrul apelurilor (manual, CSV sau sincronizate automat din TerenPRO), analiză pe cuvinte cheie, ore și canale; recomandări de cuvinte negative și Ad Scheduling.</dd>
+				<dt>Analiză & strategie → Pâlnie & profitabilitate</dt><dd>Solicitări, rată de acceptare, motive de refuz, lucrări finalizate/încasate, venit, marjă, ROAS/POAS și MRR din aplicațiile conectate (TerenPRO).</dd>
 				<dt>Analiză & strategie → Concurență</dt><dd>Concurenți din Google (Serper) sau adăugați manual; comparație de termeni, titluri H2, lungime, date structurate.</dd>
 				<dt>Analiză & strategie → Analize AI</dt><dd>Analiza profundă multi-sursă la cerere, cu cost estimat și istoric.</dd>
 				<dt>Analiză & strategie → Action Cards</dt><dd>Propunerile de decis, aplicate, respinse și anulate.</dd>

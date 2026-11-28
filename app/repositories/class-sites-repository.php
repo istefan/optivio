@@ -38,7 +38,8 @@ final class Sites_Repository {
 	 * Columns safe to expose (never the encrypted secret).
 	 */
 	private const COLUMNS = 's.id, s.business_id, s.name, s.url, s.domain, s.cms, s.status, s.connector_key_id, s.connector_status,
-		s.connector_last_seen_at, s.connector_remote_url, s.plugin_version, s.wp_version, s.has_yoast, s.has_gravity_forms, s.content_synced_at, s.created_at, s.updated_at';
+		s.connector_last_seen_at, s.connector_remote_url, s.plugin_version, s.wp_version, s.has_yoast, s.has_gravity_forms,
+		s.app_name, s.app_version, s.php_version, s.db_version, s.sync_state, s.content_synced_at, s.created_at, s.updated_at';
 
 	/**
 	 * Finds a site (authorization must be checked by the caller via Gate::authorize_site()).
@@ -204,7 +205,7 @@ final class Sites_Repository {
 			return null;
 		}
 		$row = Database::instance()->get_row(
-			"SELECT id, business_id, status, connector_key_id, connector_secret_cipher, connector_status FROM sites
+			"SELECT id, business_id, cms, status, connector_key_id, connector_secret_cipher, connector_status FROM sites
 			 WHERE connector_key_id = ? AND status <> 'archived' AND connector_status <> 'revoked'",
 			array( $key_id )
 		);
@@ -260,6 +261,23 @@ final class Sites_Repository {
 			 ON DUPLICATE KEY UPDATE external_id = VALUES(external_id), status = VALUES(status), last_error = NULL',
 			array( $site_id, $provider, $external_id, $status )
 		);
+	}
+
+	/**
+	 * Returns the decrypted connector secret for a site (server-side use only).
+	 *
+	 * @param int $site_id Site id.
+	 * @return string|null
+	 */
+	public static function connector_secret( int $site_id ): ?string {
+		$cipher = Database::instance()->get_var(
+			"SELECT connector_secret_cipher FROM sites WHERE id = ? AND status <> 'archived' AND connector_status <> 'revoked'",
+			array( $site_id )
+		);
+		if ( null === $cipher || '' === (string) $cipher ) {
+			return null;
+		}
+		return Crypto::decrypt( (string) $cipher, self::secret_context( $site_id ) );
 	}
 
 	/**

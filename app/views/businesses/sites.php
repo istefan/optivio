@@ -49,11 +49,12 @@ $ov_old    = (array) $view['old'];
 					<label class="form-label" for="cms">Platformă</label>
 					<select class="form-select" id="cms" name="cms">
 						<option value="wordpress">WordPress (cu OptiVio Connector)</option>
+						<option value="php_app"<?php echo 'php_app' === ( $ov_old['cms'] ?? '' ) ? ' selected' : ''; ?>>Aplicație PHP / TerenPRO (conector HMAC)</option>
 						<option value="other"<?php echo 'other' === ( $ov_old['cms'] ?? '' ) ? ' selected' : ''; ?>>Altă platformă (doar integrări Google)</option>
 					</select>
 				</div>
 				<button class="btn btn-dark w-100" type="submit">Adaugă site</button>
-				<p class="ov-cell-sub mt-2 mb-0">Pentru WordPress se generează automat cheia de conectare (HMAC-SHA256).</p>
+				<p class="ov-cell-sub mt-2 mb-0">Pentru WordPress și aplicații PHP (TerenPRO) se generează automat cheia de conectare (HMAC-SHA256).</p>
 			</form>
 		</div>
 	<?php endif; ?>
